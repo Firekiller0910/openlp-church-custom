@@ -1010,3 +1010,38 @@ def test_wait_for_threads_runtime_error(MockApp, main_window_reduced):
     assert mocked_http_thread.isRunning.call_count == 1, 'isRunning() should have been called once'
     mocked_http_thread.wait.assert_not_called()
     mocked_http_thread.terminate.assert_not_called()
+
+
+def test_live_song_notes_follow_song_and_clear_for_non_song(main_window):
+    """Operator notes follow the live item and are cleared for non-song items."""
+    item = MagicMock(name='song_item')
+    item.name = 'songs'
+    item.title = 'Amazing Grace'
+    item.unique_identifier = 'test-song-id'
+    song = MagicMock()
+    song.comments = 'Repeat the chorus.'
+    with patch.object(main_window, '_get_live_notes_song', return_value=(MagicMock(), song)):
+        main_window.on_live_song_notes_started([item])
+        assert main_window.song_notes_title.text() == 'Amazing Grace'
+        assert main_window.song_notes_text.toPlainText() == 'Repeat the chorus.'
+        assert main_window.song_notes_edit.isEnabled()
+        item.name = 'media'
+        main_window.on_live_song_notes_started([item])
+        assert main_window.song_notes_text.toPlainText() == ''
+        assert not main_window.song_notes_edit.isEnabled()
+
+
+def test_edit_live_song_notes_saves_library_comments(main_window):
+    """Editing the panel saves notes on the existing song record."""
+    plugin = MagicMock()
+    song = MagicMock()
+    song.title = 'Amazing Grace'
+    song.comments = 'Old cue'
+    plugin.manager.save_object.return_value = True
+    with patch.object(main_window, '_get_live_notes_song', return_value=(plugin, song)), \
+            patch.object(main_window, 'refresh_live_song_notes'), \
+            patch('openlp.core.ui.mainwindow.QtWidgets.QInputDialog.getMultiLineText',
+                  return_value=('New cue', True)):
+        main_window.edit_live_song_notes()
+    assert song.comments == 'New cue'
+    plugin.manager.save_object.assert_called_once_with(song)
