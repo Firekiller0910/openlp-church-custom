@@ -71,6 +71,37 @@ def remove_url_prefix(filename):
     return filename.replace('file://', '')
 
 
+class LiveSlideHeader(QtWidgets.QHeaderView):
+    """Paint the active slide label independently of focus and thumbnail selection."""
+
+    def __init__(self, parent):
+        super().__init__(QtCore.Qt.Orientation.Vertical, parent)
+        self.active_row = -1
+
+    def set_active_row(self, row):
+        if row != self.active_row:
+            previous = self.active_row
+            self.active_row = row
+            for section in (previous, row):
+                if 0 <= section < self.count():
+                    self.updateSection(section)
+
+    def paintSection(self, painter, rect, logical_index):
+        if logical_index != self.active_row or not rect.isValid():
+            super().paintSection(painter, rect, logical_index)
+            return
+        label = self.model().headerData(logical_index, self.orientation(), QtCore.Qt.ItemDataRole.DisplayRole)
+        painter.save()
+        painter.setClipRect(rect)
+        painter.fillRect(rect, QtGui.QColor('#0067b8'))
+        font = painter.font()
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QtGui.QColor('#ffffff'))
+        painter.drawText(rect.adjusted(2, 1, -2, -1), QtCore.Qt.AlignmentFlag.AlignCenter, str(label or ''))
+        painter.restore()
+
+
 class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
     """
     A special type of QTableWidget which lists the slides in the slide controller
@@ -110,6 +141,29 @@ class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
         self.auto_row_height = 100
         # Connect signals
         self.verticalHeader().sectionResized.connect(self.row_resized)
+
+    def enable_live_slide_highlight(self):
+        """Replace only the Live panel's vertical header, retaining its sizing and controls."""
+        previous = self.verticalHeader()
+        header = LiveSlideHeader(self)
+        header.setDefaultSectionSize(previous.defaultSectionSize())
+        header.setMinimumSectionSize(previous.minimumSectionSize())
+        header.setSectionResizeMode(previous.sectionResizeMode(0) if previous.count()
+                                    else QtWidgets.QHeaderView.ResizeMode.Interactive)
+        header.setSectionsClickable(True)
+        self.setVerticalHeader(header)
+        header.sectionResized.connect(self.row_resized)
+
+    def set_active_slide(self, slide):
+        """Translate the live slide number into its visible row, skipping hidden song pages."""
+        header = self.verticalHeader()
+        if not isinstance(header, LiveSlideHeader):
+            return
+        if self.service_item.is_text():
+            row = self._slide_rows[slide] if 0 <= slide < len(self._slide_rows) else -1
+        else:
+            row = slide if 0 <= slide < self.rowCount() else -1
+        header.set_active_row(row)
 
     def resizeEvent(self, event):
         """
@@ -174,6 +228,7 @@ class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
         Clear the preview list
         :return:
         """
+        self.set_active_slide(-1)
         self._slide_rows = []
         self._row_slides = {}
         self.setRowCount(0)
