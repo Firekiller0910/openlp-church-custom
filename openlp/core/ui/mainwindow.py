@@ -616,6 +616,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         Registry().execute('theme_change_global')
         from openlp.core.ui.churchtools import ChurchTools
         self.church_tools = ChurchTools(self)
+        from openlp.core.ui.nativestage import NativeStage
+        self.native_stage = NativeStage(self)
 
     def restore_current_media_manager_item(self):
         """
@@ -1162,6 +1164,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         if save_settings:
             if self.settings.value('advanced/save current plugin'):
                 self.settings.setValue('advanced/current media plugin', self.media_tool_box.currentIndex())
+        if hasattr(self, 'native_stage'):
+            self.native_stage.close()
         # Call the cleanup method to shutdown plugins.
         self.log_info('cleanup plugins')
         self.plugin_manager.finalise_plugins()
