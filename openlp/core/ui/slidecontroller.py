@@ -244,6 +244,8 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         self.controller_layout.setContentsMargins(0, 0, 0, 0)
         # Controller list view
         self.preview_widget = ListPreviewWidget(self, self.ratio)
+        if self.is_live:
+            self.preview_widget.enable_live_slide_highlight()
         self.controller_layout.addWidget(self.preview_widget)
         # Build the full toolbar
         self.toolbar = OpenLPToolbar(self)
@@ -1079,8 +1081,10 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         if self.service_item.is_command():
             Registry().execute('{name}_slide'.format(name=self.service_item.name.lower()),
                                [self.service_item, self.is_live, index])
-            self.update_preview()
             self.selected_row = index
+            if self.is_live:
+                self.preview_widget.set_active_slide(index)
+            self.update_preview()
         else:
             self.preview_widget.change_slide(index)
             self.slide_selected()
@@ -1257,6 +1261,8 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
                     # reset the store used to display first image
                     self.service_item.bg_image_bytes = None
             self.selected_row = row
+            if self.is_live:
+                self.preview_widget.set_active_slide(row)
             self.update_preview()
             self.preview_widget.change_slide(row)
         # TODO: self.display.setFocus()
@@ -1270,8 +1276,10 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         :param row: Row to be selected
         """
         self.preview_widget.change_slide(row)
-        self.update_preview()
         self.selected_row = row
+        if self.is_live:
+            self.preview_widget.set_active_slide(row)
+        self.update_preview()
 
     def update_preview(self):
         """
