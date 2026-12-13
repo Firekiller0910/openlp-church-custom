@@ -56,7 +56,7 @@ class FitLabel(QtWidgets.QLabel):
         if not self.text() or self.width() <= 1 or self.height() <= 1:
             return
         font = self.font()
-        flags = int(QtCore.Qt.TextFlag.TextWordWrap) | int(QtCore.Qt.AlignmentFlag.AlignCenter)
+        flags = QtCore.Qt.TextFlag.TextWordWrap.value | QtCore.Qt.AlignmentFlag.AlignCenter.value
         maximum = max(12, min(self.maximum, self.window().height() // 9))
         for size in range(maximum, 9, -2):
             font.setPixelSize(size)
