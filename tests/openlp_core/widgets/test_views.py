@@ -751,3 +751,44 @@ def test_change_slide(preview_widget, state_media):
     preview_widget.change_slide(1)
     # THEN: The current_slide_number should reflect the change.
     assert preview_widget.current_slide_number() == 1, 'The current slide number should  be 1.'
+
+
+def test_live_slide_highlight_moves_between_numbered_rows(preview_widget):
+    """Only the current numbered slide is highlighted, including after clearing."""
+    preview_widget.enable_live_slide_highlight()
+    preview_widget.service_item = MagicMock()
+    preview_widget.service_item.is_text.return_value = False
+    preview_widget.setRowCount(3)
+    preview_widget.setVerticalHeaderLabels(['1', '2', '3'])
+    header = preview_widget.verticalHeader()
+    preview_widget.set_active_slide(0)
+    assert header.active_row == 0
+    preview_widget.set_active_slide(2)
+    assert header.active_row == 2
+    preview_widget.clear_list()
+    assert header.active_row == -1
+
+
+def test_live_slide_highlight_maps_visible_song_slides(preview_widget):
+    """Repeated verse labels and hidden pages must not confuse the active row."""
+    preview_widget.enable_live_slide_highlight()
+    preview_widget.service_item = MagicMock()
+    preview_widget.service_item.is_text.return_value = True
+    preview_widget.setRowCount(4)
+    preview_widget.setVerticalHeaderLabels(['V1', 'V2', 'C1', 'C1'])
+    preview_widget._slide_rows = [0, 2, 3]
+    header = preview_widget.verticalHeader()
+    preview_widget.set_active_slide(1)
+    assert header.active_row == 2
+    preview_widget.set_active_slide(2)
+    assert header.active_row == 3
+    preview_widget.set_active_slide(3)
+    assert header.active_row == -1
+
+
+def test_preview_panel_does_not_install_live_highlight(preview_widget):
+    """Ordinary preview lists retain their existing header and styling."""
+    header = preview_widget.verticalHeader()
+    preview_widget.set_active_slide(0)
+    assert preview_widget.verticalHeader() is header
+    assert not hasattr(header, 'active_row')
