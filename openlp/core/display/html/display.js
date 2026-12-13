@@ -320,6 +320,7 @@ var Display = {
   _backgroundsContainer: null,
   _alerts: [],
   _slides: {},
+  _solidThemeCoverActive: false,
   _alertSettings: {},
   _alertState: AlertState.NotDisplaying,
   _transitionState: TransitionState.NoTransition,
@@ -927,6 +928,7 @@ var Display = {
         if (!Reveal.isPaused()) {
           Reveal.togglePause();
         }
+        Display._setSolidThemeCover(false);
         Display._reenableGlobalTransitions(function() {
           var documentBody = $("body")[0];
           documentBody.style.opacity = 1;
@@ -936,8 +938,32 @@ var Display = {
     });
   },
   /**
+   * Cover the slide backgrounds with the actual solid theme color while theme-blanked.
+   * Reveal can retain a previous media or presentation background during item transitions.
+   * Keep the cover separate from the slide stack and below the alert layer.
+   */
+  _setSolidThemeCover: function (active) {
+    Display._solidThemeCoverActive = active;
+    var cover = document.getElementById('solid-theme-cover');
+    if (!active || !Display._theme || Display._theme.background_type !== BackgroundType.Solid) {
+      if (cover) {
+        cover.remove();
+      }
+      return;
+    }
+    if (!cover) {
+      cover = document.createElement('div');
+      cover.id = 'solid-theme-cover';
+      cover.setAttribute('aria-hidden', 'true');
+      cover.style.cssText = 'position: fixed; top: 0; right: 0; bottom: 0; left: 0; ' +
+                            'z-index: 10; pointer-events: none;';
+      document.body.appendChild(cover);
+    }
+    cover.style.backgroundColor = Display._theme.background_color || '#000';
+  },
+  /**
    * Hide all but theme background
-  */
+   */
   toTheme: function () {
     return new Promise((resolve, reject) => {
       Display._abortLastTransitionOperation();
@@ -950,6 +976,7 @@ var Display = {
       documentBody.style.opacity = 1;
       Display._slidesContainer.style.opacity = 0;
       Display._footerContainer.style.opacity = 0;
+      Display._setSolidThemeCover(true);
       if (Reveal.isPaused()) {
         Reveal.togglePause();
       }
@@ -993,6 +1020,7 @@ var Display = {
         document.body.classList.add('is-desktop');
         Display._slidesContainer.style.opacity = 0;
         Display._footerContainer.style.opacity = 0;
+        Display._setSolidThemeCover(false);
         /*
           Repainting before hiding the Webview to avoid flashes when
           showing it again.
@@ -1022,6 +1050,7 @@ var Display = {
 
       Display._slidesContainer.style.opacity = 1;
       Display._footerContainer.style.opacity = 1;
+      Display._setSolidThemeCover(false);
       if (Reveal.isPaused()) {
         Reveal.togglePause();
       }
@@ -1111,6 +1140,9 @@ var Display = {
     if (Display._theme != theme) {
       Display._themeApplied = false;
       Display._theme = theme;
+      if (Display._solidThemeCoverActive) {
+        Display._setSolidThemeCover(true);
+      }
     }
   },
   /**
