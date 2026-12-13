@@ -1151,3 +1151,49 @@ describe("Reveal slidechanged event", function () {
     Display._onSlideChanged({currentSlide: currentSlide});
   });
 });
+
+
+describe("Solid theme blanking", function () {
+  var originalTheme;
+  var originalActive;
+
+  beforeEach(function () {
+    originalTheme = Display._theme;
+    originalActive = Display._solidThemeCoverActive;
+    Display._setSolidThemeCover(false);
+  });
+
+  afterEach(function () {
+    Display._setSolidThemeCover(false);
+    Display._theme = originalTheme;
+    if (originalActive) {
+      Display._setSolidThemeCover(true);
+    }
+  });
+
+  it("should cover previous backgrounds with the selected solid theme color", function () {
+    Display.setTheme({background_type: BackgroundType.Solid, background_color: "#123456"});
+    Display._setSolidThemeCover(true);
+    var cover = document.getElementById("solid-theme-cover");
+    expect(cover).not.toBeNull();
+    expect(cover.style.backgroundColor).toBe("rgb(18, 52, 86)");
+    expect(cover.style.pointerEvents).toBe("none");
+  });
+
+  it("should update the cover when a different solid theme is selected while blanked", function () {
+    Display.setTheme({background_type: BackgroundType.Solid, background_color: "#000000"});
+    Display._setSolidThemeCover(true);
+    Display.setTheme({background_type: BackgroundType.Solid, background_color: "#ffffff"});
+    expect(document.getElementById("solid-theme-cover").style.backgroundColor).toBe("rgb(255, 255, 255)");
+  });
+
+  it("should remove the cover when leaving theme blanking or switching to a non-solid theme", function () {
+    Display.setTheme({background_type: BackgroundType.Solid, background_color: "#000000"});
+    Display._setSolidThemeCover(true);
+    Display._setSolidThemeCover(false);
+    expect(document.getElementById("solid-theme-cover")).toBeNull();
+    Display._setSolidThemeCover(true);
+    Display.setTheme({background_type: BackgroundType.Transparent});
+    expect(document.getElementById("solid-theme-cover")).toBeNull();
+  });
+});
