@@ -98,7 +98,7 @@ class LiveSlideHeader(QtWidgets.QHeaderView):
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QtGui.QColor('#ffffff'))
-        painter.drawText(rect.adjusted(2, 1, -2, -1), QtCore.Qt.AlignmentFlag.AlignCenter, str(label or ''))
+        painter.drawText(rect.adjusted(2, 1, -2, -1), QtCore.Qt.AlignmentFlag.AlignCenter.value, str(label or ''))
         painter.restore()
 
 
