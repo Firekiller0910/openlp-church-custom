@@ -165,7 +165,25 @@ class Ui_MainWindow(object):
                                                        icon=UiIcons().projector)
         self.projector_manager_contents = ProjectorManager(self.projector_manager_dock)
         self.projector_manager_contents.setObjectName('projector_manager_contents')
-        self.projector_manager_dock.setWidget(self.projector_manager_contents)
+        # Preserve the projector backend and the saved dock position, but use its space for song notes.
+        self.projector_manager_contents.hide()
+        self.song_notes_panel = QtWidgets.QWidget(self.projector_manager_dock)
+        self.song_notes_panel.setObjectName('song_notes_panel')
+        notes_layout = QtWidgets.QVBoxLayout(self.song_notes_panel)
+        notes_layout.setContentsMargins(6, 6, 6, 6)
+        self.song_notes_title = QtWidgets.QLabel(translate('OpenLP.MainWindow', 'No live song'))
+        self.song_notes_title.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.song_notes_title.setWordWrap(True)
+        self.song_notes_title.setStyleSheet('font-weight: bold;')
+        notes_layout.addWidget(self.song_notes_title)
+        self.song_notes_text = QtWidgets.QPlainTextEdit(self.song_notes_panel)
+        self.song_notes_text.setReadOnly(True)
+        self.song_notes_text.setPlaceholderText(translate('OpenLP.MainWindow', 'Send a song live to view its notes.'))
+        notes_layout.addWidget(self.song_notes_text, 1)
+        self.song_notes_edit = QtWidgets.QPushButton(translate('OpenLP.MainWindow', 'Edit Song Notes'))
+        self.song_notes_edit.setEnabled(False)
+        notes_layout.addWidget(self.song_notes_edit)
+        self.projector_manager_dock.setWidget(self.song_notes_panel)
         self.projector_manager_dock.setVisible(False)
         main_window.addDockWidget(QtCore.Qt.DockWidgetArea.RightDockWidgetArea, self.projector_manager_dock)
         # Create the menu items
@@ -373,7 +391,7 @@ class Ui_MainWindow(object):
         self.media_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Library'))
         self.service_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Service'))
         self.theme_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Themes'))
-        self.projector_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Projector Controller'))
+        self.projector_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Song Notes'))
         self.file_new_item.setText(translate('OpenLP.MainWindow', '&New Service'))
         self.file_new_item.setToolTip(UiStrings().NewService)
         self.file_new_item.setStatusTip(UiStrings().CreateService)
@@ -405,10 +423,10 @@ class Ui_MainWindow(object):
             translate('OpenLP.MainWindow', 'Import settings from a *.config file previously exported from '
                                            'this or another machine.'))
         self.settings_import_item.setText(translate('OpenLP.MainWindow', 'Settings'))
-        self.view_projector_manager_item.setText(translate('OpenLP.MainWindow', '&Projector Controller'))
-        self.view_projector_manager_item.setToolTip(translate('OpenLP.MainWindow', 'Hide or show Projectors.'))
+        self.view_projector_manager_item.setText(translate('OpenLP.MainWindow', 'Song &Notes'))
+        self.view_projector_manager_item.setToolTip(translate('OpenLP.MainWindow', 'Hide or show Song Notes.'))
         self.view_projector_manager_item.setStatusTip(translate('OpenLP.MainWindow',
-                                                                'Toggle visibility of the Projectors.'))
+                                                                'Toggle visibility of the Song Notes panel.'))
         self.view_media_manager_item.setText(translate('OpenLP.MainWindow', 'L&ibrary'))
         self.view_media_manager_item.setToolTip(translate('OpenLP.MainWindow', 'Hide or show the Library.'))
         self.view_media_manager_item.setStatusTip(translate('OpenLP.MainWindow',
@@ -501,6 +519,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         self.service_manager_dock.visibilityChanged.connect(self.toggle_service_manager)
         self.theme_manager_dock.visibilityChanged.connect(self.toggle_theme_manager)
         self.projector_manager_dock.visibilityChanged.connect(self.toggle_projector_manager)
+        self._song_notes_item = None
+        self.song_notes_edit.clicked.connect(self.edit_live_song_notes)
+        self.service_manager_contents.servicemanager_changed.connect(self.refresh_live_song_notes)
+        Registry().register_function('slidecontroller_live_started', self.on_live_song_notes_started)
         self.import_theme_item.triggered.connect(self.theme_manager_contents.on_import_theme)
         self.export_theme_item.triggered.connect(self.theme_manager_contents.on_export_theme)
         self.web_site_item.triggered.connect(self.on_help_web_site_clicked)
@@ -1195,6 +1217,66 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         self.view_media_manager_item.setChecked(self.media_manager_dock.isVisible())
         self.settings.setValue('user interface/is preset layout', False)
         self.settings.setValue('user interface/show library', self.media_manager_dock.isVisible())
+
+    def on_live_song_notes_started(self, items):
+        """Follow the live service item, rather than the selected preview slide."""
+        self._song_notes_item = items[0] if items else None
+        self.refresh_live_song_notes()
+
+    def _get_live_notes_song(self):
+        """Resolve the live song's library record without creating a new record."""
+        item = self._song_notes_item
+        if item is None or item.name.lower() != 'songs' or not item.edit_id:
+            return None, None
+        from openlp.core.lib.pluginmanager import PluginManager
+        from openlp.plugins.songs.lib.db import Song
+        plugin = PluginManager.get_plugin_by_name('songs')
+        if plugin is None or plugin.status != PluginStatus.Active:
+            return None, None
+        return plugin, plugin.manager.get_object(Song, item.edit_id)
+
+    def refresh_live_song_notes(self):
+        """Display persistent song comments plus optional notes from the service file."""
+        item = self._song_notes_item
+        if item is None or item.name.lower() != 'songs':
+            self.song_notes_title.setText(translate('OpenLP.MainWindow', 'No live song'))
+            self.song_notes_text.clear()
+            self.song_notes_edit.setEnabled(False)
+            return
+        self.song_notes_title.setText(item.title)
+        plugin, song = self._get_live_notes_song()
+        notes = song.comments or '' if song is not None else ''
+        service_notes = ''
+        # The controller holds a copy; use the current service item for recent note edits.
+        for entry in self.service_manager_contents.service_items:
+            current = entry['service_item']
+            if current.unique_identifier == item.unique_identifier:
+                service_notes = current.notes or ''
+                break
+        if service_notes:
+            heading = translate('OpenLP.MainWindow', 'Service notes:')
+            notes = (notes + '\n\n' if notes else '') + heading + '\n' + service_notes
+        self.song_notes_text.setPlainText(notes)
+        self.song_notes_text.setPlaceholderText(translate('OpenLP.MainWindow', 'No notes for this song.'))
+        self.song_notes_edit.setEnabled(song is not None)
+
+    def edit_live_song_notes(self):
+        """Edit the existing song comments field so notes survive across services."""
+        plugin, song = self._get_live_notes_song()
+        if song is None:
+            return
+        notes, accepted = QtWidgets.QInputDialog.getMultiLineText(
+            self, translate('OpenLP.MainWindow', 'Edit Song Notes'),
+            song.title, song.comments or '')
+        if not accepted:
+            return
+        previous_notes = song.comments
+        song.comments = notes
+        if not plugin.manager.save_object(song):
+            song.comments = previous_notes
+            QtWidgets.QMessageBox.warning(self, translate('OpenLP.MainWindow', 'Song Notes'),
+                                          translate('OpenLP.MainWindow', 'Could not save song notes.'))
+        self.refresh_live_song_notes()
 
     def toggle_projector_manager(self):
         """
