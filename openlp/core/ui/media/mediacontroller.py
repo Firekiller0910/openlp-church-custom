@@ -398,6 +398,9 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         :param controller: The controller to be played
         """
         self.log_debug(f"media_play is_live:{controller.is_live}")
+        if controller.media_play_item.media_type == MediaType.Unused:
+            # A late playback request must not reopen the previous service item.
+            return False
         controller.mediabar.seek_slider.blockSignals(True)
         controller.mediabar.volume_slider.blockSignals(True)
         display = self._define_display(controller)
@@ -652,16 +655,23 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         :param delayed: Should the controller briefly remain visible.
         """
         self.log_debug("media_reset")
+        old_item = controller.media_play_item
+        # Invalidate the old item before stopping the native player: Qt can emit
+        # playback callbacks during reset, and songs also emit media_unblank.
+        controller.media_play_item = MediaPlayItem()
         self.set_controls_visible(controller, False)
-        controller.media_player.reset()
+        if controller.is_live:
+            self.live_kill_timer.stop()
         if controller.is_live and delayed:
+            self.live_hide_timer.stop()
             self.live_kill_timer.start(HIDE_DELAY_TIME)
         else:
-            if controller.is_live:
-                self.live_kill_timer.stop()
-            else:
-                self._media_set_visibility(controller, False)
-            controller.media_play_item = MediaPlayItem()
+            # Hide the always-on-top video window before stopping/clearing its source.
+            # This applies to the live and preview controllers.
+            self._media_set_visibility(controller, False)
+        controller.media_player.reset()
+        if controller.audio_player and old_item.audio_file:
+            controller.audio_player.reset()
         self._media_bar(controller, "reset")
 
     def media_hide_msg(self, msg: list):
@@ -709,7 +719,7 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         """
         if controller.is_live:
             self.live_hide_timer.stop()
-        visible = visible and controller.media_play_item.media_type is not MediaType.Audio
+        visible = visible and controller.media_play_item.media_type not in (MediaType.Audio, MediaType.Unused)
         controller.media_player.set_visible(visible)
         if controller.is_live and visible:
             display = self._define_display(controller)

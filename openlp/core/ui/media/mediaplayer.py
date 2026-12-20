@@ -108,7 +108,7 @@ class MediaPlayer(MediaBase, LogMixin):
         """
         Handle the end of Media event and update UI
         """
-        if self.controller.media_play_item.media_type == MediaType.Dual:
+        if self.controller.media_play_item.media_type in (MediaType.Dual, MediaType.Unused):
             return
         if event == QMediaPlayer.MediaStatus.EndOfMedia:
             if self.controller.is_live:
@@ -127,7 +127,7 @@ class MediaPlayer(MediaBase, LogMixin):
         :param event: The media position has changed
         :return: None
         """
-        if self.controller.media_play_item.media_type == MediaType.Dual:
+        if self.controller.media_play_item.media_type in (MediaType.Dual, MediaType.Unused):
             return
         self.controller.media_play_item.timer = position
         if self.controller.is_live:
@@ -242,6 +242,21 @@ class MediaPlayer(MediaBase, LogMixin):
                 self.device_audio_input.setMuted(True)
         else:
             self.media_player.stop()
+
+    def reset(self) -> None:
+        """Retire the video source and release any camera or microphone stream."""
+        # A hidden QVideoWidget can retain the final frame unless its output is detached.
+        self.media_player.setVideoOutput(None)
+        self.media_capture_session.setVideoOutput(None)
+        if getattr(self, 'device_video_input', None) is not None:
+            self.device_video_input.stop()
+            self.media_capture_session.setCamera(None)
+            self.device_video_input = None
+        if getattr(self, 'device_audio_input', None) is not None:
+            self.device_audio_input.setMuted(True)
+            self.media_capture_session.setAudioInput(None)
+            self.device_audio_input = None
+        super().reset()
 
     def duration(self) -> int:
         """

@@ -1027,17 +1027,18 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
                 self.service_item.is_capable(ItemCapabilities.HasBackgroundStream)
             # Media Manager cannot play background videos on preview pane yet
             is_unsupported_preview_background = not self.is_live and new_item_has_background_video
-            # Close the old item if it's not to be used by the new service item
+            # Prepare the new display before removing a standalone video window, so
+            # we do not briefly expose the desktop behind it.
+            if self.is_live and self._current_hide_mode is None and old_item.is_media() and not \
+                    old_item.requires_media() and not self.service_item.is_capable(ItemCapabilities.ProvidesOwnDisplay):
+                for display in self.displays:
+                    display.show_display()
+            # Retire the old media immediately once the new display is prepared.
             if not self.service_item.is_media() and (not self.service_item.requires_media() or
                                                      is_unsupported_preview_background):
                 self.on_media_close()
             if old_item.is_command() and not old_item.is_media():
                 Registry().execute('{name}_stop'.format(name=old_item.name.lower()), [old_item, self.is_live])
-            # if the old item was media which hid the main display then need to reset it if new service item uses it
-            if self.is_live and self._current_hide_mode is None and old_item.is_media() and not \
-                    old_item.requires_media() and not self.service_item.is_capable(ItemCapabilities.ProvidesOwnDisplay):
-                for display in self.displays:
-                    display.show_display()
         self.enable_tool_bar(self.service_item)
         # Reset blanking if needed
         if old_item and self.is_live and (old_item.is_capable(ItemCapabilities.ProvidesOwnDisplay) or
@@ -1684,7 +1685,7 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         Respond to a request to close the Video if we have media
         """
         if State().check_preconditions('media'):
-            self.media_controller.media_reset(self, delayed=True)
+            self.media_controller.media_reset(self)
 
     def _reset_blank(self, no_theme):
         """

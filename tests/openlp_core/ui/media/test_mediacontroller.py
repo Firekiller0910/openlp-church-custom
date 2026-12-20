@@ -818,3 +818,73 @@ def test_media_pause_dual(media_env):
     mocked_controller.audio_player.pause.assert_called_once()
     mocked_controller.media_player.pause.assert_not_called()
     mocked_controller.output_has_changed.assert_called_once()
+
+
+@pytest.mark.parametrize('is_live', [True, False])
+def test_media_reset_retires_video_before_backend_callbacks(media_env, settings, is_live):
+    """Leaving a video for a text slide hides it before resetting the player."""
+    controller = MagicMock()
+    controller.is_live = is_live
+    controller.media_play_item = MediaPlayItem()
+    controller.media_play_item.media_type = MediaType.Video
+    controller.media_play_item.media_file = 'announcement.mp4'
+    controller.media_play_item.is_playing = MediaState.Playing
+    controller.media_play_item.media_autostart = True
+    controller.media_play_item.audio_file = 'announcement-audio.mp3'
+    media_env.live_hide_timer = MagicMock()
+    media_env.live_kill_timer = MagicMock()
+
+    def during_reset():
+        assert controller.media_play_item.media_type == MediaType.Unused
+        assert controller.media_play_item.media_file is None
+        assert not controller.media_play_item.media_autostart
+        controller.media_player.set_visible.assert_called_once_with(False)
+
+    controller.media_player.reset.side_effect = during_reset
+    media_env.media_reset(controller)
+    controller.media_player.reset.assert_called_once()
+    controller.audio_player.reset.assert_called_once()
+    if is_live:
+        media_env.live_hide_timer.stop.assert_called_once()
+        media_env.live_kill_timer.stop.assert_called_once()
+        media_env.live_kill_timer.start.assert_not_called()
+
+
+@patch('openlp.core.ui.media.mediacontroller.Registry.execute')
+def test_old_video_does_not_reappear_when_song_is_unblanked(mocked_execute, media_env, settings):
+    """Unblank and late play/visibility requests cannot restore retired media."""
+    controller = MagicMock()
+    controller.is_live = True
+    controller.media_play_item = MediaPlayItem()
+    controller.media_play_item.media_type = MediaType.Video
+    controller.media_play_item.media_file = 'announcement.mp4'
+    Registry().register('live_controller', controller)
+    media_env.live_hide_timer = MagicMock()
+    media_env.live_kill_timer = MagicMock(isActive=MagicMock(return_value=False))
+    media_env.media_reset(controller)
+    controller.media_player.set_visible.reset_mock()
+
+    media_env.media_unblank([None, True])
+    mocked_execute.assert_called_once_with('live_display_show')
+    assert media_env.media_play(controller) is False
+    controller.media_player.play.assert_not_called()
+    controller.media_player.set_visible.assert_not_called()
+
+    media_env._media_set_visibility(controller, True)
+    controller.media_player.set_visible.assert_called_once_with(False)
+
+
+def test_delayed_media_reset_still_invalidates_the_old_item(media_env, settings):
+    """Even an explicit delayed hide cannot leave the stopped item available to replay."""
+    controller = MagicMock()
+    controller.is_live = True
+    controller.media_play_item = MediaPlayItem()
+    controller.media_play_item.media_type = MediaType.Video
+    controller.media_play_item.media_file = 'announcement.mp4'
+    media_env.live_hide_timer = MagicMock()
+    media_env.live_kill_timer = MagicMock()
+    media_env.media_reset(controller, delayed=True)
+    assert controller.media_play_item.media_type == MediaType.Unused
+    assert controller.media_play_item.media_file is None
+    assert media_env.media_play(controller) is False
+    media_env.live_kill_timer.start.assert_called_once()

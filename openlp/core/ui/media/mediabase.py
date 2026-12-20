@@ -21,6 +21,8 @@
 """
 The :mod:`~openlp.core.ui.media.mediabase` module contains the MediaBase class.
 """
+from PySide6.QtCore import QUrl
+
 from openlp.core.common.mixins import RegistryProperties
 from openlp.core.display.screens import ScreenList
 
@@ -112,6 +114,7 @@ class MediaBase(RegistryProperties):
 
         """
         self.media_player.stop()
+        self.media_player.setSource(QUrl())
 
     def set_visible(self, status: bool) -> None:
         """

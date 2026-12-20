@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from PySide6 import QtCore
+from PySide6 import QtCore, QtWidgets
 
 from openlp.core.ui.nativestage import (NativeStage, SermonTimer, StageWindow, presentation_key, screen_key,
                                       sermon_display, stage_lyrics)
@@ -122,7 +122,7 @@ def test_stage_window_switches_between_worship_and_sermon(qapp):
         stage.resize(1920, 1080)
         stage.show()
         stage.present('Example', 'Current lyric', 'Upcoming lyric', '')
-        qapp.processEvents()
+        QtWidgets.QApplication.processEvents()
         assert stage.pages.currentWidget() is stage.worship
         assert stage.current.maximum == 112
         assert stage.upcoming.maximum == 88
@@ -131,7 +131,7 @@ def test_stage_window_switches_between_worship_and_sermon(qapp):
         assert stage.upcoming.font().pixelSize() == 88
 
         stage.present_sermon(1799, True)
-        qapp.processEvents()
+        QtWidgets.QApplication.processEvents()
         assert stage.pages.currentWidget() is stage.sermon
         assert stage.sermon_clock.text()
         assert stage.sermon_elapsed.text() == '29:59'
@@ -143,7 +143,7 @@ def test_stage_window_switches_between_worship_and_sermon(qapp):
         assert 'PAUSED' in stage.timer_caption.text()
 
         stage.present('Example', 'Next lyric', '', '')
-        qapp.processEvents()
+        QtWidgets.QApplication.processEvents()
         assert stage.pages.currentWidget() is stage.worship
         assert stage.current.text() == 'Next lyric'
         assert not stage.upcoming.isVisible()

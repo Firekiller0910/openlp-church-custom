@@ -893,6 +893,7 @@ def test_process_item(mocked_execute: MagicMock, registry: Registry, state_media
     Registry().register('media_controller', MagicMock())
     Registry().register('application', MagicMock())
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = mocked_pres_item
     slide_controller.is_live = False
     slide_controller.preview_widget = MagicMock()
@@ -948,6 +949,7 @@ def test_process_item_transition(mocked_execute: MagicMock, registry: Registry, 
     Registry().register('application', MagicMock())
     Registry().register('settings', mocked_settings)
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = mocked_pres_item
     slide_controller.is_live = True
     slide_controller._reset_blank = MagicMock()
@@ -1010,6 +1012,7 @@ def test_process_item_text(mocked_execute: MagicMock, registry: Registry, state_
     Registry().register('application', MagicMock())
     Registry().register('settings', mocked_settings)
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = None
     slide_controller.is_live = True
     slide_controller._reset_blank = MagicMock()
@@ -1070,6 +1073,7 @@ def test_process_item_song_media(mocked_execute: MagicMock, registry: Registry, 
     Registry().register('media_controller', MagicMock())
     Registry().register('application', MagicMock())
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = mocked_pres_item
     slide_controller.is_live = False
     slide_controller.preview_widget = MagicMock()
@@ -1119,6 +1123,7 @@ def test_process_item_song_no_media(mocked_execute: MagicMock, registry: Registr
     Registry().register('media_controller', MagicMock())
     Registry().register('application', MagicMock())
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = mocked_pres_item
     slide_controller.is_live = False
     slide_controller.preview_widget = MagicMock()
@@ -1167,6 +1172,7 @@ def test_process_item_is_reloading_wont_change_display_hide_mode(mocked_execute:
     Registry().register('application', MagicMock())
     Registry().register('settings', mocked_settings)
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = None
     slide_controller.is_live = True
     slide_controller._reset_blank = MagicMock()
@@ -1222,6 +1228,7 @@ def test_process_item_provides_own_theme(mocked_execute: MagicMock, registry: Re
     Registry().register('media_controller', MagicMock())
     Registry().register('application', MagicMock())
     slide_controller = SlideController(None)
+    slide_controller.choose_slides_action = MagicMock()
     slide_controller.service_item = mocked_pres_item
     slide_controller.is_live = False
     slide_controller.preview_widget = MagicMock()
@@ -1900,3 +1907,54 @@ def test_close_displays(registry: Registry):
     mocked_display.setParent.assert_called_once_with(None)
     mocked_display.close.assert_called_once()
     assert live_controller.displays == []
+
+
+def test_close_media_retires_the_video_immediately():
+    """Switching away from a video may not request the delayed media reset."""
+    controller = MagicMock()
+    with patch.object(State, 'check_preconditions', return_value=True):
+        SlideController.on_media_close(controller)
+    controller.media_controller.media_reset.assert_called_once_with(controller)
+
+
+@mark.parametrize('hide_mode', [None, HideMode.Blank, HideMode.Theme, HideMode.Screen])
+def test_video_to_song_retires_media_without_overriding_blanking(hide_mode):
+    """A new song takes over the display before the previous video is retired."""
+    controller = MagicMock()
+    controller.is_live = True
+    controller._current_hide_mode = hide_mode
+    controller.split = 0
+    controller.type_prefix = 'live'
+    controller.main_window.control_splitter.sizes.return_value = [200]
+    controller.settings.value.return_value = False
+    old_video = MagicMock()
+    old_video.is_media.return_value = True
+    old_video.requires_media.return_value = False
+    old_video.is_capable.return_value = False
+    controller.service_item = old_video
+
+    song = MagicMock()
+    song.name = 'songs'
+    song.is_text.return_value = True
+    song.is_media.return_value = False
+    song.is_command.return_value = False
+    song.requires_media.return_value = False
+    song.is_capable.return_value = False
+    song.from_service = False
+    song.display_slides = [{'verse': '1'}]
+    display = MagicMock()
+    controller.displays = [display]
+    events = []
+    display.show_display.side_effect = lambda: events.append('show')
+
+    def close_media():
+        events.append('close')
+        SlideController.on_media_close(controller)
+
+    controller.on_media_close.side_effect = close_media
+    with patch.object(State, 'check_preconditions', return_value=True), patch.object(Registry, 'execute'):
+        SlideController._process_item(controller, song, 0)
+
+    assert events == (['show', 'close'] if hide_mode is None else ['close'])
+    controller.media_controller.media_reset.assert_called_once_with(controller)
+    controller.on_media_start.assert_not_called()

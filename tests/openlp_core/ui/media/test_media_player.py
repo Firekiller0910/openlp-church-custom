@@ -497,3 +497,38 @@ def test_position_changed_dual(base_media_player, registry):
     mocked_controller.live_media_tick.emit.assert_not_called()
     mocked_controller.preview_media_tick.emit.assert_not_called()
     assert base_media_player.controller.media_play_item.timer == 0
+
+
+def test_reset_detaches_and_clears_video_source(base_media_player):
+    """A closed video cannot leave the old frame attached to a native video widget."""
+    base_media_player.device_video_input = MagicMock()
+    base_media_player.device_audio_input = MagicMock()
+    camera = base_media_player.device_video_input
+    microphone = base_media_player.device_audio_input
+
+    base_media_player.reset()
+
+    base_media_player.media_player.setVideoOutput.assert_called_once_with(None)
+    base_media_player.media_capture_session.setVideoOutput.assert_called_once_with(None)
+    base_media_player.media_player.stop.assert_called_once()
+    base_media_player.media_player.setSource.assert_called_once_with(QtCore.QUrl())
+    camera.stop.assert_called_once()
+    microphone.setMuted.assert_called_once_with(True)
+    assert base_media_player.device_video_input is None
+    assert base_media_player.device_audio_input is None
+
+
+def test_retired_video_ignores_late_qt_callbacks(base_media_player, registry):
+    """A stale Qt callback from a retired video cannot autostart playback or update the UI."""
+    base_media_player.controller.media_play_item = MediaPlayItem()
+    mocked_controller = MagicMock()
+    Registry().register("media_controller", mocked_controller)
+
+    base_media_player.media_status_changed_event(QMediaPlayer.MediaStatus.EndOfMedia)
+    base_media_player.media_status_changed_event(QMediaPlayer.MediaStatus.LoadedMedia)
+    base_media_player.position_changed_event(123)
+
+    mocked_controller.live_media_loaded.emit.assert_not_called()
+    mocked_controller.live_media_status_changed.emit.assert_not_called()
+    mocked_controller.live_media_tick.emit.assert_not_called()
+    assert base_media_player.controller.media_play_item.timer == 1000
