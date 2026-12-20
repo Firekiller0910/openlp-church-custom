@@ -26,6 +26,10 @@ Based on OpenLP upstream commit `19b5f21f167dd4ebf981ccb92a7e1c9edd853c30` ("Fix
 - Tools → Ready for Sunday checks service content, media, backgrounds, and unsaved edits.
 - Tools → Back up now creates a manual local backup. No automatic backups run.
 
+## Native stage monitor
+
+Connect a separate extended display (not a mirrored or congregation output) and choose it under View → Stage Monitor. Worship songs show the current lyrics, larger yellow upcoming lyrics and local time. A live presentation automatically switches the stage screen to a large current-time clock and a count-up sermon timer. The timer turns red at 30:00 and keeps counting. Changing slides within the same presentation does not restart the timer. Use View → Stage Monitor to pause/resume or reset it; switching to a different presentation starts a new timer, and leaving presentations clears it. The stage display and timer never affect the congregation output. Select Off to close the stage window.
+
 ## Remote interface and Keynote
 
 The launcher enables the HTTP and WebSocket servers. In Settings → Configure OpenLP → Remote Interface, check both server statuses and install/update the remote client if it is not installed. Connect your phone or tablet to the same network and use the remote URL shown there. Allow OpenLP through the Mac firewall for your local network.
